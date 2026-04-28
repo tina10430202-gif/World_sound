@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Sound</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: sans-serif; background: #f4f2ed; color: #222; overflow: hidden; height: 100vh; }
+#app { display: flex; flex-direction: column; height: 100vh; }
+#top { display: flex; flex: 1; overflow: hidden; min-height: 0; }
+#sidebar {
+  width: 260px; flex-shrink: 0;
+  background: #fff; border-right: 1px solid #e0ddd6;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#sidebar-header { padding: 14px 14px 10px; border-bottom: 1px solid #e0ddd6; }
+#sidebar-header h1 { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+#sidebar-header p { font-size: 10px; color: #999; line-height: 1.4; }
+#legend { display: flex; flex-direction: column; gap: 5px; padding: 9px 14px; border-bottom: 1px solid #e0ddd6; }
+.leg { display: flex; align-items: center; gap: 7px; font-size: 10px; color: #555; }
+.leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+#filter-bar { padding: 8px 14px; border-bottom: 1px solid #e0ddd6; display: flex; gap: 5px; flex-wrap: wrap; }
+.filter-btn { font-size: 10px; padding: 3px 9px; border-radius: 99px; border: 1px solid #ccc; background: transparent; cursor: pointer; color: #555; }
+.filter-btn.active { color: #fff; border-color: transparent; }
+#region-list { flex: 1; overflow-y: auto; }
+.region-item { padding: 8px 14px; border-bottom: 0.5px solid #f0ede6; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.region-item:hover { background: #f8f7f4; }
+.region-item.active { background: #f0edf8; }
+.region-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.region-name { font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.region-freq { font-size: 10px; color: #bbb; flex-shrink: 0; }
+#main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+#map-wrap { flex: 1; position: relative; overflow: hidden; cursor: grab; }
+#map-wrap:active { cursor: grabbing; }
+svg#map { width: 100%; height: 100%; display: block; }
+#zoom-controls {
+  position: absolute; top: 10px; right: 10px;
+  display: flex; flex-direction: column; gap: 4px; z-index: 5;
+}
+.zoom-btn {
+  width: 30px; height: 30px; font-size: 15px;
+  border: 0.5px solid #ccc; background: #fff;
+  border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: #444;
+}
+.zoom-btn:hover { background: #f0edf8; border-color: #534AB7; color: #534AB7; }
+#bottom-panel {
+  height: 200px; flex-shrink: 0;
+  background: #fff; border-top: 1px solid #e0ddd6;
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: 52px 1fr 200px;
+  gap: 16px; align-items: center;
+}
+#wave-wrap { min-width: 0; }
+#wave-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wave-sub { font-size: 16px; color: #999; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+canvas#waveCanvas { width: 100%; height: 100px; display: block; border-radius: 6px; background: #f8f7f4; }
+#info-panel { display: flex; flex-direction: column; gap: 6px; }
+.metric { background: #f8f7f4; border-radius: 7px; padding: 7px 11px; }
+.metric-val { font-size: 16px; font-weight: 500; }
+.metric-lbl { font-size: 10px; color: #999; margin-top: 1px; }
+#play-btn {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1.5px solid #ccc; background: transparent;
+  font-size: 15px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; align-self: center;
+}
+#play-btn:hover { background: #f0edf8; border-color: #534AB7; }
+#play-btn.playing { background: #534AB7; color: #fff; border-color: #534AB7; }
+.tooltip {
+  position: absolute; background: #fff; border: 1px solid #ddd;
+  border-radius: 7px; padding: 7px 11px; font-size: 11px;
+  pointer-events: none; display: none; z-index: 10;
+  line-height: 1.7; min-width: 160px; max-width: 220px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="sidebar">
+      <div id="sidebar-header">
+        <h1>World Sound</h1>
+        <p>Click a region on the map or list to hear its boundary as sound</p>
+      </div>
+      <div id="legend">
+        <div class="leg"><span class="leg-dot" style="background:#D85A30"></span>Disputed / occupied</div>
+        <div class="leg"><span class="leg-dot" style="background:#534AB7"></span>Government, unrecognized</div>
+        <div class="leg"><span class="leg-dot" style="background:#1D9E75"></span>Seeking merger</div>
+      </div>
+      <div id="filter-bar">
+        <button class="filter-btn active" style="background:#555;color:#fff" data-type="all">All</button>
+        <button class="filter-btn" data-type="disputed" data-color="#D85A30">Disputed</button>
+        <button class="filter-btn" data-type="unrecognized" data-color="#534AB7">Unrecognized</button>
+        <button class="filter-btn" data-type="merger" data-color="#1D9E75">Merger</button>
+      </div>
+      <div id="region-list"></div>
+    </div>
+
+    <div id="main">
+      <div id="map-wrap">
+        <svg id="map" viewBox="0 0 960 500" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="zoom-controls">
+          <button class="zoom-btn" id="zoom-in">+</button>
+          <button class="zoom-btn" id="zoom-out">−</button>
+          <button class="zoom-btn" id="zoom-reset" style="font-size:11px;">⊙</button>
+        </div>
+        <div class="tooltip" id="tooltip"></div>
+      </div>
+      <div id="bottom-panel">
+        <button id="play-btn">▶</button>
+        <div id="wave-wrap">
+          <div id="wave-title">— Select a region —</div>
+          <div id="wave-sub"></div>
+          <canvas id="waveCanvas"></canvas>
+        </div>
+        <div id="info-panel">
+          <div class="metric"><div class="metric-val" id="m-freq">—</div><div class="metric-lbl">Base freq (Hz)</div></div>
+          <div class="metric"><div class="metric-val" id="m-irr">—</div><div class="metric-lbl">Irregularity</div></div>
+          <div class="metric"><div class="metric-val" id="m-tension">—</div><div class="metric-lbl">Tension index</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const TYPE_COLOR = { disputed:"#D85A30", unrecognized:"#534AB7", merger:"#1D9E75" };
+const TYPE_LABEL = { disputed:"Disputed / occupied", unrecognized:"Government, unrecognized", merger:"Seeking merger" };
+
+let regionsData = [], selected = null;
+let audioCtx = null, audioSource = null;
+let wavePhase = 0, waveRaf = null, isPlaying = false;
+let currentBuffer = null, activeFilter = "all";
+const svgW = 960, svgH = 500;
+
+function renderList(data) {
+  const el = document.getElementById("region-list");
+  el.innerHTML = "";
+  data.forEach(r => {
+    const item = document.createElement("div");
+    item.className = "region-item" + (selected && selected.name === r.name ? " active" : "");
+    item.dataset.id = r.name;
+    item.innerHTML = `<span class="region-dot" style="background:${TYPE_COLOR[r.type]||'#888'}"></span>
+      <span class="region-name" title="${r.name}">${r.name}</span>
+      <span class="region-freq">${r.base_freq} Hz</span>`;
+    item.addEventListener("click", () => selectRegion(r));
+    el.appendChild(item);
+  });
+}
+
+function selectRegion(r) {
+  selected = r;
+  document.querySelectorAll(".region-item").forEach(el =>
+    el.classList.toggle("active", el.dataset.id === r.name));
+  d3.selectAll(".dispute-path")
+    .attr("stroke-width", d => d.name === r.name ? 3 : 1.5)
+    .attr("opacity", d => d.name === r.name ? 1 : 0.6);
+  const verts = Array.isArray(r.coords) ? r.coords.length : "—";
+  document.getElementById("wave-title").textContent = r.name;
+  document.getElementById("wave-sub").textContent =
+    `${TYPE_LABEL[r.type]||r.type}  ·  ${r.conflict_years ?? "—"} yrs  ·  ${r.parties ?? "—"} parties  ·  ${r.un_resolutions ?? "—"} UN res`;
+  document.getElementById("m-freq").textContent = (r.base_freq||"—") + " Hz";
+  document.getElementById("m-irr").textContent = r.irregularity ?? "—";
+  document.getElementById("m-tension").textContent = r.tension ?? "—";
+  stopAudio();
+  loadAndPlay(r);
+}
+
+async function loadAndPlay(r) {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const safe = r.name.replace(/\//g,"-").replace(/ /g,"_");
+  try {
+    const res = await fetch(`output/${safe}.wav`);
+    if (!res.ok) throw new Error(res.status);
+    const buf = await res.arrayBuffer();
+    currentBuffer = await audioCtx.decodeAudioData(buf);
+    playBuffer();
+  } catch(e) { console.warn("Audio not found:", safe, e); }
+}
+
+function playBuffer() {
+  if (!currentBuffer || !audioCtx) return;
+  stopAudio();
+  audioSource = audioCtx.createBufferSource();
+  audioSource.buffer = currentBuffer;
+  audioSource.loop = true;
+  audioSource.connect(audioCtx.destination);
+  audioSource.start();
+  isPlaying = true;
+  const btn = document.getElementById("play-btn");
+  btn.textContent = "■"; btn.classList.add("playing");
+  svg.on("zoom.labels", (event) => {
+  const scale = event.transform.k;
+  mapG.selectAll(".dispute-label")
+    .attr("font-size", Math.max(5, 8 / scale) + "px")
+    .attr("stroke-width", 1.5 / scale)
+  mapG.selectAll(".dispute-path")
+    .attr("stroke-width", d => {
+      const base = selected && d.name === selected.name ? 3 : 1.5;
+      return base / scale;
+    });
+});
+  animWave();
+}
+
+function stopAudio() {
+  if (audioSource) { try { audioSource.stop(); } catch(e){} audioSource = null; }
+  isPlaying = false;
+  const btn = document.getElementById("play-btn");
+  btn.textContent = "▶"; btn.classList.remove("playing");
+  if (waveRaf) { cancelAnimationFrame(waveRaf); waveRaf = null; }
+}
+
+document.getElementById("play-btn").addEventListener("click", () => {
+  if (isPlaying) stopAudio();
+  else if (currentBuffer) playBuffer();
+  else if (selected) loadAndPlay(selected);
+});
+
+function animWave() { wavePhase += 0.04; drawWave(); waveRaf = requestAnimationFrame(animWave); }
+
+function drawWave() {
+  const canvas = document.getElementById("waveCanvas");
+  const W = canvas.offsetWidth; canvas.width = W; canvas.height = 80;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0,0,W,80);
+  if (!selected) return;
+  const color = TYPE_COLOR[selected.type]||"#888";
+  const irr = selected.irregularity||0;
+  const freq = selected.base_freq||220;
+  ctx.strokeStyle = "rgba(180,180,180,0.35)";
+  ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(0,40); ctx.lineTo(W,40); ctx.stroke();
+  for (let layer = 0; layer < 4; layer++) {
+    const [rr,gg,bb] = hexRgb(color);
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(${rr},${gg},${bb},${0.9-layer*0.18})`;
+    ctx.lineWidth = layer===0 ? 2 : 1;
+    for (let x = 0; x < W; x++) {
+      const t = (x/W)*Math.PI*6 + wavePhase + layer*1.1;
+      const amp = (28/(layer+1))*(1+irr*0.6);
+      const y = 40 + amp*Math.sin(t*(freq/150+layer*0.3));
+      x===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+}
+
+function hexRgb(hex) {
+  const n = parseInt(hex.replace("#",""),16);
+  return [(n>>16)&255,(n>>8)&255,n&255];
+}
+
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    activeFilter = btn.dataset.type;
+    document.querySelectorAll(".filter-btn").forEach(b => {
+      b.classList.remove("active"); b.style.background=""; b.style.color="";
+    });
+    btn.classList.add("active");
+    btn.style.background = btn.dataset.color||"#555"; btn.style.color="#fff";
+    const filtered = activeFilter==="all" ? regionsData : regionsData.filter(r=>r.type===activeFilter);
+    renderList(filtered);
+    d3.selectAll(".dispute-path")
+      .attr("opacity", d => activeFilter==="all"||d.type===activeFilter ? 0.75 : 0.05)
+      .attr("pointer-events", d => activeFilter==="all"||d.type===activeFilter ? "all" : "none");
+  });
+});
+
+const tooltip = document.getElementById("tooltip");
+const svg = d3.select("#map");
+let mapG;
+
+const zoom = d3.zoom()
+  .scaleExtent([1, 20])
+  .on("zoom", (event) => {
+    mapG.attr("transform", event.transform);
+  });
+
+svg.call(zoom);
+
+document.getElementById("zoom-in").addEventListener("click", () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 1.6);
+});
+document.getElementById("zoom-out").addEventListener("click", () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 0.6);
+});
+document.getElementById("zoom-reset").addEventListener("click", () => {
+  svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+});
+
+function buildMap(regions) {
+  const proj = d3.geoNaturalEarth1().scale(153).translate([svgW/2, svgH/2]);
+  const path = d3.geoPath(proj);
+
+  svg.append("rect").attr("width",svgW).attr("height",svgH).attr("fill","#c8dce8");
+  mapG = svg.append("g");
+
+  d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(world => {
+    mapG.append("g").selectAll("path")
+      .data(topojson.feature(world, world.objects.countries).features)
+      .join("path").attr("d", path)
+      .attr("fill","#d4e0c8")
+      .attr("stroke","rgba(255,255,255,0.6)").attr("stroke-width",0.4);
+
+    mapG.selectAll(".dispute-path")
+      .data(regions)
+      .join("path")
+      .attr("class","dispute-path")
+      .attr("d", d => {
+        if (!d.coords || d.coords.length < 2) return null;
+        const pts = d.coords.map(([lon,lat]) => proj([lon,lat])).filter(Boolean);
+        if (pts.length < 2) return null;
+        return "M"+pts.map(p=>p.join(",")).join("L")+"Z";
+      })
+      .attr("fill", d => (TYPE_COLOR[d.type]||"#888")+"30")
+      .attr("stroke", d => TYPE_COLOR[d.type]||"#888")
+      .attr("stroke-width", 1.5)
+      .attr("opacity", 0.75)
+      .attr("cursor","pointer")
+      .on("mouseenter", function(event, d) {
+        d3.select(this).attr("stroke-width", 2.5);
+        mapG.selectAll(".dispute-label").filter(l => l.name === d.name).attr("opacity", 1);
+        tooltip.style.display = "block";
+        tooltip.innerHTML = `<strong>${d.name}</strong><br>
+          ${TYPE_LABEL[d.type]||d.type}<br>
+          Conflict: ${d.conflict_years ?? "—"} yrs<br>
+          Parties: ${d.parties ?? "—"}<br>
+          UN resolutions: ${d.un_resolutions ?? "—"}<br>
+          Base freq: ${d.base_freq} Hz  ·  Tension: ${d.tension}`;
+      })
+      .on("mousemove", function(event) {
+        const rect = document.getElementById("map-wrap").getBoundingClientRect();
+        tooltip.style.left = (event.clientX - rect.left + 14)+"px";
+        tooltip.style.top  = (event.clientY - rect.top  - 10)+"px";
+      })
+      .on("mouseleave", function(event, d) {
+        d3.select(this).attr("stroke-width", selected && d.name===selected.name ? 3 : 1.5);
+        mapG.selectAll(".dispute-label").filter(l => l.name === d.name).attr("opacity", selected && selected.name === d.name ? 1 : 0);
+        tooltip.style.display = "none";
+      })
+      .on("click", (event, d) => selectRegion(d));
+
+  mapG.selectAll(".dispute-label")
+      .data(regions.filter(d => d.coords && d.coords.length >= 2))
+      .join("text").attr("class","dispute-label")
+      .attr("x", d => { const pts = d.coords.map(([lo,la])=>proj([lo,la])).filter(Boolean); return d3.mean(pts,p=>p[0])||0; })
+      .attr("y", d => { const pts = d.coords.map(([lo,la])=>proj([lo,la])).filter(Boolean); return (d3.mean(pts,p=>p[1])||0)-6; })
+      .attr("text-anchor","middle").attr("font-size","8px")
+      .attr("fill", d => TYPE_COLOR[d.type]||"#888")
+      .attr("pointer-events","none")
+      .attr("opacity", 0)
+      .text(d => d.name);
+  });
+}
+
+fetch("output/regions.json").then(r=>r.json()).then(regions => {
+  regionsData = regions;
+  renderList(regions);
+  buildMap(regions);
+});
+</script>
+</body>
+</html>
